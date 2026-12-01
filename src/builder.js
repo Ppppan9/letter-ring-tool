@@ -32,7 +32,7 @@ function networkSketch(pattern) {
   const canvas = document.createElement('canvas');
   canvas.className = 'pattern-sketch'; canvas.width = 128; canvas.height = 80;
   canvas.setAttribute('aria-hidden', 'true');
-  const c = canvas.getContext('2d'), cells = pattern.cells;
+  const c = canvas.getContext('2d'), cells = pattern.denseCells ?? pattern.cells;
   const cols = Math.max(...cells.map(p => p[0])), rows = Math.max(...cells.map(p => p[1]));
   const spacing = Math.min(29, 59 / Math.max(1, rows));
   const at = ([x, y]) => [64 + (x - cols / 2) * spacing, 40 + (y - rows / 2) * spacing];
@@ -143,7 +143,7 @@ export function mountBuilder({ dialog, stage, settings, save, play }) {
     try {
       const seed = new Uint32Array(1);
       crypto.getRandomValues(seed);
-      showNetwork(generateNetwork(count.valueAsNumber, networkType, seed[0]));
+      showNetwork(generateNetwork(count.valueAsNumber, networkType, seed[0], { avoidWord: networkDraft?.word }));
     } catch (e) { show(null, e); }
   }
 

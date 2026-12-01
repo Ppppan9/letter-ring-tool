@@ -18,19 +18,19 @@ export const CAKE = {
 };
 export const WORDS = ['CART', 'CHIME', 'COLOR', 'CORE', 'CUTE', 'CLOUD', 'COIN', 'CLAY'];
 export const CAMPAIGN = [
-  ['钥匙入门', 'chain', 2, 3107],
-  ['拐角接力', 'stairs', 3, 7912],
-  ['岔路口', 'branch', 4, 9187],
-  ['双簇试拆', 'twin', 4, 14209],
-  ['折返回廊', 'chain', 5, 17263],
-  ['登高阶梯', 'stairs', 5, 18521],
-  ['交错岔路', 'branch', 6, 21139],
-  ['错层双线', 'twin', 6, 26021],
-  ['长廊回钩', 'chain', 7, 37897],
-  ['双臂工坊', 'branch', 8, 40283],
-  ['八字接力', 'stairs', 8, 47693],
-  ['并轨终章', 'twin', 8, 57149],
-].map(([name, topology, count, seed], i) => ({ id: `route-${i + 4}`, number: i + 4, name, topology, count, seed }));
+  ['钥匙入门', 'chain', 'AT', 3107],
+  ['拐角接力', 'stairs', 'KEY', 7912],
+  ['岔路口', 'branch', 'TREE', 9187],
+  ['双簇试拆', 'twin', 'MELT', 14209],
+  ['折返回廊', 'chain', 'THEME', 17263],
+  ['登高阶梯', 'stairs', 'STEEL', 18521],
+  ['交错岔路', 'branch', 'SLEEPY', 21139],
+  ['错层双线', 'twin', 'NEEDLE', 26021],
+  ['长廊回钩', 'chain', 'LANTERN', 37897],
+  ['双臂工坊', 'branch', 'ELEMENTS', 40283],
+  ['八字接力', 'stairs', 'FEATHERY', 47693],
+  ['并轨终章', 'twin', 'FRIENDLY', 57149],
+].map(([name, topology, word, seed], i) => ({ id: `route-${i + 4}`, number: i + 4, name, topology, word, count: word.length, seed }));
 const campaignCache = new Map();
 
 export function campaignLevel(id) {

@@ -2,10 +2,12 @@ import { H, W, degrees, jet } from './board.js';
 import { segments } from './glyphs.js';
 import { add, clamp, dot, EYE_HALF_LENGTH, jointsFor, NETWORK_FORMAT, SIDE_PLAY, sleeveWeld, sub, times } from './joints.js';
 import { inBoard, pointDist, segmentDist, transform, verifyPath } from './level-layout.js';
+import { NETWORK_RECIPES } from './words.js';
 
 export const MIN_LETTERS = 2, MAX_LETTERS = 8;
 export const NETWORK_PATTERNS = [
-  { id: 'chain', name: '折线长链', min: 2, cells: [[0, 0], [1, 0, 0], [1, 1, 1], [0, 1, 2], [0, 2, 3], [1, 2, 4], [1, 3, 5], [0, 3, 6]] },
+  { id: 'chain', name: '折线长链', min: 2, cells: [[0, 0], [1, 0, 0], [1, 1, 1], [0, 1, 2], [0, 2, 3]],
+    denseCells: [[0, 0], [1, 0, 0], [2, 0, 1], [2, 1, 2], [2, 2, 3], [1, 2, 4], [0, 2, 5], [0, 3, 6]] },
   { id: 'branch', name: '梯形分支', min: 4, cells: [[1, 1], [0, 1, 0], [2, 1, 0], [0, 0, 1], [2, 2, 2], [1, 0, 3], [1, 2, 4], [1, 3, 6]] },
   { id: 'twin', name: '双簇错层', min: 4, cells: [[0, 0], [1, 0, 0], [2, 2], [1, 2, 2], [1, 1, 1], [2, 1, 2], [0, 1, 4], [0, 2, 3]] },
   { id: 'stairs', name: '阶梯接力', min: 3, cells: [[0, 0], [0, 1, 0], [1, 1, 1], [1, 2, 2], [2, 2, 3], [2, 3, 4], [1, 3, 5], [0, 3, 6]] },
@@ -76,7 +78,7 @@ export function checkNetwork(raw) {
   const links = raw.links.map(link => {
     if (!link) throw new Error('缺少扣件。');
     const { owner, target, root, seat, pull, back, exit } = link;
-    if (!validIndex(owner, pieces.length) || !validIndex(target, pieces.length) || owner >= target || incoming.has(target) ||
+    if (!validIndex(owner, pieces.length) || !validIndex(target, pieces.length) || incoming.has(target) ||
       !point(root) || !point(seat) || !paths[owner].some(s => pointDist(root, s) < .5)) {
       throw new Error('扣件归属重复、连成回路或杆根未落在字母上。');
     }
@@ -87,6 +89,14 @@ export function checkNetwork(raw) {
     return { owner, target, root: [...root], seat: [...seat], pull, back, exit };
   });
   if (connected.size !== word.length) throw new Error('关卡包含未连接字母。');
+  const parents = new Map(links.map(({ target, owner }) => [target, owner]));
+  for (const { target } of links) {
+    const seen = new Set();
+    for (let i = target; parents.has(i); i = parents.get(i)) {
+      if (seen.has(i)) throw new Error('扣件不能连成回路。');
+      seen.add(i);
+    }
+  }
   const level = {
     format: NETWORK_FORMAT, id: 'custom',
     number: Number.isInteger(raw.number) ? clamp(raw.number, 4, 99) : 4,
@@ -176,63 +186,81 @@ function fitLink(glyph, origin, other, base, across, sign, rand, prior) {
     prior.every(p => !p.shaft || segmentDist(shaft, p.shaft) >= 24));
 }
 
-function tryAssembly(count, pattern, rand, limit, metadata) {
-  const choose = list => list[Math.floor(rand() * list.length)];
+function wordAssignment(word, axes, rand) {
+  const glyphs = [...word], rank = glyphs.map(() => rand());
+  const order = new Array(word.length), used = new Set();
+  const options = axes.map((axis, cell) => {
+    const letters = glyphs.flatMap((glyph, index) =>
+      axis == null || seats.get(glyph).some(s => Math.abs(jet(s.pull, 1)[axis]) > .99) ? [index] : []);
+    return { cell, letters: letters.sort((a, b) => rank[a] - rank[b]) };
+  }).sort((a, b) => a.letters.length - b.letters.length);
+  function assign(step) {
+    if (step === options.length) return true;
+    const { cell, letters } = options[step], tried = new Set();
+    for (const index of letters) {
+      if (used.has(index) || tried.has(word[index])) continue;
+      tried.add(word[index]);
+      used.add(index); order[cell] = index;
+      if (assign(step + 1)) return true;
+      used.delete(index);
+    }
+    return false;
+  }
+  return assign(0) ? order : null;
+}
+
+function tryAssembly(word, cells, axes, rand, limit, metadata) {
+  const extent = [0, 1].map(axis => Math.max(...cells.map(c => c[axis])) + Math.min(...cells.map(c => c[axis])));
   for (let attempt = 0; attempt < limit; attempt++) {
+    const order = wordAssignment(word, axes, rand);
+    if (!order) return null;
     const mirror = rand() < .5 ? -1 : 1, flip = rand() < .5 ? -1 : 1;
-    const cells = pattern.cells.slice(0, count);
-    const extent = [0, 1].map(axis => Math.max(...cells.map(c => c[axis])) + Math.min(...cells.map(c => c[axis])));
     const wide = extent[0] === 1;
     const dx = (wide ? 253 : 200) + Math.round(rand() * 13), dy = 222 + Math.round(rand() * 15);
     const boardY = H * .572;
     const grid = cells.map(([x, y]) => [W / 2 + (x - extent[0] / 2) * mirror * dx, boardY + (y - extent[1] / 2) * flip * dy]);
-    const word = [], pieces = [], links = [], prior = [];
-    for (const [i, cell] of cells.entries()) {
-      const owner = cell[2], unused = [...ALPHABET].filter(c => !word.includes(c));
-      if (owner === undefined) {
-        word.push(choose(unused));
-        pieces.push(grid[i]);
-        prior.push({ part: transform(local.get(word[i]), grid[i], 0) });
+    // Positions and links are indexed by spelling, independently of the assembly order.
+    const pieces = new Array(word.length), links = [], prior = [];
+    for (const [i, [, , parent]] of cells.entries()) {
+      const target = order[i];
+      if (parent === undefined) {
+        pieces[target] = grid[i];
+        prior.push({ part: transform(local.get(word[target]), grid[i], 0) });
         continue;
       }
-      const across = cell[0] !== cells[owner][0] ? 0 : 1;
-      const sign = Math.sign(grid[i][across] - grid[owner][across]);
-      const candidates = unused.filter(c => seats.get(c).some(s => Math.abs(jet(s.pull, 1)[1 - across]) > .99));
-      let fitted;
-      while (candidates.length && !fitted) {
-        const glyph = candidates.splice(Math.floor(rand() * candidates.length), 1)[0];
-        fitted = fitLink(word[owner], pieces[owner], glyph, grid[i], across, sign, rand, prior);
-        if (fitted) word.push(glyph);
-      }
+      const owner = order[parent], across = 1 - axes[i];
+      const sign = Math.sign(grid[i][across] - grid[parent][across]);
+      const fitted = fitLink(word[owner], pieces[owner], word[target], grid[i], across, sign, rand, prior);
       if (!fitted) break;
       const { position, root, seat, pull, back, exit } = fitted;
-      pieces.push(position); links.push({ owner, target: i, root, seat, pull, back, exit });
+      pieces[target] = position; links.push({ owner, target, root, seat, pull, back, exit });
       prior.push(fitted);
     }
-    if (pieces.length !== count) continue;
+    if (prior.length !== word.length) continue;
     try {
-      return checkNetwork({ ...metadata, format: NETWORK_FORMAT, word: word.join(''), topology: pattern.id, pieces, links });
+      return checkNetwork({ ...metadata, word, pieces, links });
     } catch { /* Try another seeded assembly of the selected topology. */ }
   }
   return null;
 }
 
-export function generateNetwork(count, topology, seed, metadata = {}) {
+export function generateNetwork(count, topology, seed, { word, avoidWord, name, number } = {}) {
   if (!Number.isInteger(count) || count < MIN_LETTERS || count > MAX_LETTERS) throw new Error('字母数量须为 2–8 的整数。');
   const choices = NETWORK_PATTERNS.filter(p => p.min <= count && (topology === 'mix' || p.id === topology));
   if (!choices.length) throw new Error('当前数量无法使用此排布。');
   const s = (seed >>> 0) || 1, rand = seeded(s);
   const pattern = choices[Math.floor(rand() * choices.length)];
-  const options = { ...metadata, seed: s };
-  const level = tryAssembly(count, pattern, rand, 160, options);
+  const cells = (count > pattern.cells.length ? pattern.denseCells : pattern.cells).slice(0, count);
+  const axes = cells.map(([x, , parent]) => parent === undefined ? null : Number(x !== cells[parent][0]));
+  const pool = NETWORK_RECIPES[pattern.id][count];
+  const alternatives = pool.filter(([entry]) => entry !== avoidWord);
+  const candidates = alternatives.length ? alternatives : pool;
+  const recipe = word === undefined ? candidates[Math.floor(rand() * candidates.length)] : pool.find(([entry]) => entry === word);
+  if (!recipe) throw new Error('此排布没有该单词的内置关卡。');
+  const [targetWord, fallback] = recipe;
+  const options = { name, number, topology: pattern.id, seed: s };
+  const level = tryAssembly(targetWord, cells, axes, rand, 4, options) ??
+    tryAssembly(targetWord, cells, axes, seeded(Math.imul(fallback, 0x9e3779b9)), 1, options);
   if (level) return level;
-  // Rare dense layouts can exhaust the first search. Keep the requested layout and count.
-  const fallback = [240319, 339092, 437865, 536638];
-  for (let i = 0; i < fallback.length; i++) {
-    const retry = seeded(fallback[(i + s % fallback.length) % fallback.length]);
-    retry();
-    const candidate = tryAssembly(count, pattern, retry, 160, options);
-    if (candidate) return candidate;
-  }
-  throw new Error('未找到无碰撞的排布，请重新生成。');
+  throw new Error('未找到能安全装配的单词，请重新生成。');
 }

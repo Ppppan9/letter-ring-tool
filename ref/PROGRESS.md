@@ -2,6 +2,13 @@
 
 日期：2026-12-01。交付入口：`../index.html`。
 
+## 整词关卡
+
+- 第 4–15 关改用固定的完整英文单词，如 TREE、LANTERN、FRIENDLY；CAT、CAKE 和经典种子关保留。随机关先按长度与排布选词，再安排扣位；重新生成会换词。字母可以按机关允许的顺序拆出，字槽与结算按拼写归位，重复字母分别入槽。
+- `npm run build` 和 `npm run test:all` 通过。23 项规则测试覆盖固定关拼写与字槽、169 组单词和排布组合的通关、同排布换词及草稿往返。另用上一版生成的四种八字母草稿核对新版导入，确认原有字母和扣位不变。
+- Chrome 断网打开离线成品，实测四种搭建预览和换词，鼠标解出 FLUTTERS、自动完成 FRIENDLY；390×844 Generic H5 用触屏斜拖通关并确认 FRIENDLY 的结算字牌。录制与 Blender 实导回归通过；AE 和渠道回调只做本地模拟。
+- 本轮完整证据：`/var/folders/yc/nn4xzy796371d251l86l7gg00000gn/T/letter-ring-qa-qvtAFh`，含 `network-template-4.png`、`network-twin-win.png` 和 `h5-custom-touch-win.png`。
+
 ## 控制台发布前验收
 
 - `npm run build`、`npm run test:all` 和补测后的 `npm test` 通过（23 项规则测试）。Chrome 断网打开离线文件，检查 1440×960 桌面、390×844 触屏和 320 / 768 px 布局；桌面、手机主流程均无页面异常、控制台错误或 HTTP 请求。

@@ -15,7 +15,7 @@ const fps = [24, 25, 30, 60];
 export const GROUPS = [
   ['关卡 / 玩法', true, [
     s('level', '当前关卡', 'cat', [['cat', '02 · CAT（参考）'], ['cake', '03 · CAKE（参考）'],
-      ...CAMPAIGN.map(p => [p.id, `${String(p.number).padStart(2, '0')} · ${p.name}`]), ['generated', '经典 C 环种子局'], ['custom', '自定义关卡']]),
+      ...CAMPAIGN.map(p => [p.id, `${String(p.number).padStart(2, '0')} · ${p.word}`]), ['generated', '经典 C 环种子局'], ['custom', '自定义关卡']]),
     n('seed', '关卡种子', 2719, 1, 99999999), n('flightMs', '飞入时间 (ms)', 550, 100, 1200, 10), b('tutorial', 'CAT 操作提示', true),
     a('levelOut', '导出关卡', 'download'), a('levelIn', '导入关卡', 'upload'),
   ]],

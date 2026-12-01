@@ -9,6 +9,7 @@ import { constructLevel } from '../src/level-layout.js';
 import { strokes } from '../src/glyphs.js';
 import { LAYOUT_PATTERNS } from '../src/layout-patterns.js';
 import { generateNetwork, NETWORK_PATTERNS } from '../src/network-layout.js';
+import { NETWORK_RECIPES } from '../src/words.js';
 
 const near = (actual, expected, eps = 1e-6) => assert(Math.abs(actual - expected) < eps, `${actual} != ${expected}`);
 const length = joint => Math.hypot(joint.eye[0] - joint.anchor[0], joint.eye[1] - joint.anchor[1]);
@@ -320,17 +321,21 @@ test('3D collar has a true open bore with clearance for the captured tube', () =
 
 test('twelve campaign levels have distinct boards, correct ownership and playable independent orders', () => {
   const geometries = new Set(), topology = new Set();
-  assert.equal(CAMPAIGN.length, 12);
+  assert.deepEqual(CAMPAIGN.map(r => r.word),
+    ['AT', 'KEY', 'TREE', 'MELT', 'THEME', 'STEEL', 'SLEEPY', 'NEEDLE', 'LANTERN', 'ELEMENTS', 'FEATHERY', 'FRIENDLY']);
   for (const recipe of CAMPAIGN) {
     const level = campaignLevel(recipe.id), g = new Game(level, {});
     assert.equal(level.format, NETWORK_FORMAT);
     assert.equal(level.number, recipe.number);
+    assert.equal(level.word, recipe.word);
     assert.equal(g.pieces.length, recipe.count);
     assert(g.pieces.every(p => !p.ring));
     assert(g.connections(0).every(j => sleeveWeld(j.anchor, j.eye, j.axis).contact));
     assert.equal(level.links.length, recipe.count - (recipe.topology === 'twin' ? 2 : 1));
     topology.add(recipe.topology); geometries.add(JSON.stringify(level.pieces));
     solve(g);
+    assert.equal(g.pieces.map(p => p.letter).join(''), recipe.word);
+    for (const [i, piece] of g.pieces.entries()) assert.equal(g.pose(piece, g.wonAt).x, slot(i, recipe.count)[0]);
     const reverse = new Game(checkLevel(JSON.parse(JSON.stringify(level))), {});
     for (let i = 0; i < reverse.joints.length; i++) {
       const j = reverse.joints.findLast(q => reverse.canPull(q)), p = reverse.pieces[j.target], t = i * 1000;
@@ -346,19 +351,30 @@ test('twelve campaign levels have distinct boards, correct ownership and playabl
   assert.equal(topology.size, NETWORK_PATTERNS.length);
 });
 
-test('random assembly is reproducible at all supported counts without a mandatory C', () => {
+test('every word recipe is playable and random assembly can reroll the word without changing topology', () => {
   for (const pattern of NETWORK_PATTERNS) {
     for (let n = pattern.min; n <= 8; n++) {
+      const words = NETWORK_RECIPES[pattern.id][n];
+      assert(words.length >= 2);
+      assert.equal(new Set(words.map(([word]) => word)).size, words.length);
+      for (const [word] of words) {
+        assert.equal(word.length, n);
+        const level = generateNetwork(n, pattern.id, 0xced0f1, { word });
+        assert.equal(level.word, word);
+        solve(new Game(level, {}));
+      }
       const level = generateNetwork(n, pattern.id, 0xd12375b9 + n);
-      const other = generateNetwork(n, pattern.id, 0xaab62c09 + n);
-      assert.equal(level.word.length, n);
+      const other = generateNetwork(n, pattern.id, 0xd12375b9 + n, { avoidWord: level.word });
+      assert.notEqual(other.word, level.word);
+      assert.equal(other.topology, level.topology);
+      assert.equal(other.word.length, n);
       assert.deepEqual(checkLevel(level), level);
-      assert.notDeepEqual(level.pieces, other.pieces);
-      solve(new Game(other, {}));
+      assert.deepEqual(generateNetwork(n, pattern.id, 0xd12375b9 + n), level);
     }
   }
   for (const n of [NaN, 1, 2.6, 9]) assert.throws(() => generateNetwork(n, 'mix', 17), /字母数量/);
   assert.throws(() => generateNetwork(3, 'twin', 17), /无法使用/);
+  assert.throws(() => generateNetwork(4, 'chain', 17, { word: 'ZXQY' }), /没有该单词/);
   const noC = generateNetwork(8, 'twin', 57149);
   assert.equal(noC.word.includes('C'), false);
   assert.deepEqual(generateNetwork(8, 'twin', 57149), noC);
@@ -404,7 +420,11 @@ test('chain parent waits for its child; empty sleeve follows its owner within th
 test('network rejects cyclic, duplicate, misaligned and colliding drafts', () => {
   const level = generateNetwork(4, 'branch', 9187);
   const edited = fn => { const raw = structuredClone(level); fn(raw); return checkLevel(raw); };
-  assert.throws(() => edited(r => { r.links[0].owner = 3; }), /回路/);
+  assert.throws(() => edited(r => {
+    const joint = r.links[0];
+    joint.owner = joint.target;
+    joint.root = joint.seat;
+  }), /不能连成回路/);
   assert.throws(() => edited(r => { r.links[1] = r.links[0]; }), /重复/);
   assert.throws(() => edited(r => { r.links[0].pull += 45; }), /开放笔画/);
   assert.throws(() => edited(r => { r.pieces[1] = r.pieces[0]; }), /重叠|侧壁/);

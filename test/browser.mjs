@@ -12,6 +12,7 @@ import { CHANNELS } from '../src/settings.js';
 import { CAMPAIGN, campaignLevel, checkLevel, jet } from '../src/levels.js';
 import { constructLevel } from '../src/level-layout.js';
 import { NETWORK_FORMAT } from '../src/joints.js';
+import { NETWORK_RECIPES } from '../src/words.js';
 
 const run = promisify(execFile);
 const out = process.env.LETTER_RING_OUTPUT || await fs.mkdtemp(path.join(os.tmpdir(), 'letter-ring-qa-'));
@@ -455,31 +456,41 @@ const railPath = ([x, y], joint, travel = joint.exit + 20, side = 0) => {
 
 async function inspectRailPull(p) {
   const level = campaignLevel('route-13');
-  const f = level.links.find(j => level.word[j.target] === 'F');
-  const t = level.links.find(j => j.owner === f.target);
-  const fid = `letter_${f.target}_F`, incoming = `link_eye_${f.target + 1}`, outgoing = `link_eye_${t.target + 1}`;
-  const origins = await p.evaluate(([fid, incoming, outgoing]) =>
-    [fid, incoming, outgoing].map(id => __letterRing.stage.frame.items.find(v => v.id === id).x), [fid, incoming, outgoing]);
-  await drag(p, railPath(level.pieces[f.target], f, f.exit + 20, 112), false, async () => {
-    assert(await p.evaluate(([i, fid, x]) => __letterRing.stage.game.drag?.i === i &&
-      __letterRing.stage.frame.items.find(v => v.id === fid).x === x, [f.target, fid, origins[0]]));
+  const children = index => level.links.filter(j => j.owner === index);
+  const parent = level.links.find(j => children(j.target).length === 1 && !children(children(j.target)[0].target).length);
+  const [child] = children(parent.target), [dx, dy] = jet(parent.pull, 1);
+  const letter = `letter_${parent.target}_${level.word[parent.target]}`;
+  const ids = [letter, `link_eye_${parent.target + 1}`, `link_eye_${child.target + 1}`];
+  const positions = () => p.evaluate(keys => keys.map(id => {
+    const { x, y } = __letterRing.stage.frame.items.find(v => v.id === id);
+    return [x, y];
+  }), ids);
+  const [start, fixedEye, carriedEye] = await positions();
+  await drag(p, railPath(level.pieces[parent.target], parent, parent.exit + 20, 112), false, async () => {
+    assert.equal(await p.evaluate(() => __letterRing.stage.game.drag?.i), parent.target);
+    assert.deepEqual((await positions())[0], start);
   });
-  assert.equal(await p.evaluate(i => __letterRing.stage.game.pieces[i].phase, f.target), 'linked');
-  await drag(p, railPath(level.pieces[t.target], t));
-  await p.waitForFunction(i => __letterRing.stage.game.pieces[i].phase === 'slotted', t.target);
-  await drag(p, railPath(level.pieces[f.target], f, f.exit - 8, 112));
-  assert.equal(await p.evaluate(i => __letterRing.stage.game.pieces[i].phase, f.target), 'linked');
-  await p.waitForFunction(([fid, x]) => __letterRing.stage.frame.items.find(v => v.id === fid).x === x, [fid, origins[0]]);
-  await drag(p, railPath(level.pieces[f.target], f, f.exit + 20, 112), false, async () => {
-    await p.waitForFunction(([fid, x, exit]) => __letterRing.stage.frame.items.find(v => v.id === fid).x < x - exit,
-      [fid, origins[0], f.exit]);
-    const [x, eye, empty] = await p.evaluate(ids =>
-      ids.map(id => __letterRing.stage.frame.items.find(v => v.id === id).x), [fid, incoming, outgoing]);
-    assert.equal(eye, origins[1], 'the sleeve on R stays put');
-    assert(Math.abs((empty - origins[2]) - (x - origins[0])) < .01, 'the empty sleeve travels with F');
+  assert.equal(await p.evaluate(i => __letterRing.stage.game.pieces[i].phase, parent.target), 'linked');
+  await drag(p, railPath(level.pieces[child.target], child));
+  await p.waitForFunction(i => __letterRing.stage.game.pieces[i].phase === 'slotted', child.target);
+  await drag(p, railPath(level.pieces[parent.target], parent, parent.exit - 8, 112));
+  assert.equal(await p.evaluate(i => __letterRing.stage.game.pieces[i].phase, parent.target), 'linked');
+  await p.waitForFunction(([id, sx, sy]) => {
+    const { x, y } = __letterRing.stage.frame.items.find(v => v.id === id);
+    return x === sx && y === sy;
+  }, [letter, ...start]);
+  await drag(p, railPath(level.pieces[parent.target], parent, parent.exit + 20, 112), false, async () => {
+    await p.waitForFunction(([id, sx, sy, ax, ay, exit]) => {
+      const { x, y } = __letterRing.stage.frame.items.find(v => v.id === id);
+      return (x - sx) * ax + (y - sy) * ay > exit;
+    }, [letter, ...start, dx, dy, parent.exit]);
+    const [moved, eye, empty] = await positions();
+    assert.deepEqual(eye, fixedEye, 'the incoming sleeve stays put');
+    assert(empty.every((v, i) => Math.abs(v - carriedEye[i] - (moved[i] - start[i])) < .01),
+      'the empty sleeve travels with its owner');
     await board(p, 'jade-rail-cleared-held.png');
   });
-  await p.waitForFunction(i => __letterRing.stage.game.pieces[i].phase === 'slotted', f.target, { timeout: 3000 });
+  await p.waitForFunction(i => __letterRing.stage.game.pieces[i].phase === 'slotted', parent.target, { timeout: 3000 });
   await board(p, 'jade-rail-cleared-slotted.png');
   await playNetwork(p, level.links.length - 2);
 }
@@ -503,6 +514,7 @@ async function networkQA() {
     const { p, errors, network } = await load(context);
     const choices = await p.locator('[data-setting="level"] option').evaluateAll(els => els.map(el => el.value));
     assert.deepEqual(choices.filter(v => v.startsWith('route-')), CAMPAIGN.map(l => l.id));
+    assert.match(await p.locator('[data-setting="level"] option[value="route-15"]').textContent(), /FRIENDLY/);
     await btn(p, '关卡搭建').click();
     const editor = p.getByRole('dialog', { name: '关卡搭建' }), field = editor.getByLabel('字母数量');
     const apply = editor.getByRole('button', { name: '应用并试玩' });
@@ -527,6 +539,8 @@ async function networkQA() {
       file = await download(p, () => editor.getByRole('button', { name: '导出草稿' }).click());
       draft = await json(file);
       assert.equal(draft.format, NETWORK_FORMAT);
+      assert(NETWORK_RECIPES[draft.topology][8].some(([word]) => word === draft.word));
+      assert.equal(await editor.locator('#draft-network-letters').textContent(), draft.word);
       assert.deepEqual(checkLevel(draft), draft);
       assert(draft.links.some(j => j.owner > 0));
       assert(await editor.locator('#builder-preview').evaluate(c => {
@@ -554,6 +568,7 @@ async function networkQA() {
     assert.equal(await p.evaluate(i => __letterRing.stage.game.pieces[i].phase, blocked.target), 'linked');
     await playNetwork(p, draft.links.length);
     assert.equal(await p.locator('#progress-count').textContent(), '8 / 8');
+    assert.equal(await p.locator('#letter-progress').textContent(), draft.word);
     await settled(p);
     assert(await p.evaluate(() => {
       const tiles = __letterRing.stage.frame.items.filter(it => it.id.startsWith('end_tile_'));
@@ -568,7 +583,7 @@ async function networkQA() {
     assert.equal(await field.inputValue(), '8');
     await editor.getByRole('button', { name: '随机生成' }).click();
     const reroll = await json(await download(p, () => editor.getByRole('button', { name: '导出草稿' }).click()));
-    assert.notDeepEqual(reroll.pieces, draft.pieces);
+    assert.notEqual(reroll.word, draft.word);
     await editor.getByRole('button', { name: '载入当前关' }).click();
     assert.equal((await json(await download(p, () => editor.getByRole('button', { name: '导出草稿' }).click()))).seed, draft.seed);
     await editor.getByRole('button', { name: '关闭搭建器' }).click();
@@ -594,7 +609,7 @@ async function networkQA() {
     }
     await set(p, 'theme', 'jade');
     await set(p, 'level', 'route-13');
-    await state(p, () => __letterRing.stage.game.level.id === 'route-13' && __letterRing.stage.frame.items.some(it => it.id === 'letter_3_F'));
+    await state(p, () => __letterRing.stage.game.level.id === 'route-13' && __letterRing.stage.frame.items.filter(it => it.id.startsWith('letter_')).length === 8);
     await inspectRailPull(p);
     assert.deepEqual(errors, []);
     assert.deepEqual(network, []);
