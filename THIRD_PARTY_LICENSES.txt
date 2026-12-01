@@ -1,0 +1,8 @@
+字母解环：素材和代码来源
+
+- 游戏画面、字母路径、套环和合成音效在源码中生成；结算的空白珐琅奖牌使用 Image Gen 生成透明图，金色 C、文字和动效在运行时独立合成。未嵌入提供的参考视频、截图、原声、应用图标或商标。
+- 青玉鎏金主题的云纹漫反射纹理（src/assets/jadeite-albedo.jpg）使用内置 Image Gen 生成，使用参考截图的材质方向，不剪取原图像素。其余主题画面在运行时独立合成。
+- 舞台英文字体为 Fredoka（内置 Latin WOFF2，500–700 字重），许可见 src/assets/OFL-Fredoka.txt。离线工作台及 H5 内附许可全文。
+- 默认通用手图按 Game Studio 标准沿用本工作区 tile-pair-tool/src/default_hand.js。沿用工作区内部素材授权，不推定拥有对外分发授权。
+- 音效合成及 AE、3D、ZIP 适配来自本工作区的 tile-pair-tool 实现，保留工作区内的使用边界。
+- 使用 three.js、Lucide、@comfyorg/fbx-exporter-three 构建。锁文件记录版本，构建的 HTML 内附这些组件的许可全文。

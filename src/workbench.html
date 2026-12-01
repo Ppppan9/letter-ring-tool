@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>字母解环 · 核玩工作台</title>
+  <style>/*__CSS__*/</style>
+</head>
+<body>
+  <a class="skip" href="#stage">跳到游戏舞台</a>
+  <main class="workspace">
+    <section class="preview" aria-labelledby="preview-heading">
+      <header class="section-head">
+        <div class="section-label"><span data-icon="scan-line" aria-hidden="true"></span><h2 id="preview-heading">游戏舞台</h2><span class="dim">720 × 1600</span></div>
+        <div class="stage-tools">
+          <button id="theme" data-tool="moon" title="切换游戏主题" aria-label="切换游戏主题"></button>
+          <button id="focus" data-tool="maximize" title="放大舞台" aria-label="放大舞台"></button>
+        </div>
+      </header>
+      <div class="stage-area">
+        <div class="stage-wrap">
+          <canvas id="stage" width="720" height="1600" tabindex="0" aria-label="字母解环游戏" aria-describedby="stage-keys"></canvas>
+          <p id="stage-keys" class="sr-only">按 1 到 8 选择字母。用方向键拉动所选字母或转动 C 环。结算后按 Enter 继续。</p>
+        </div>
+      </div>
+      <footer class="preview-footer">
+        <div><span id="state-light"></span><span id="status" role="status">准备就绪</span></div>
+        <span>9:20 · WebGL</span>
+      </footer>
+    </section>
+    <aside class="console" aria-labelledby="console-heading">
+      <header class="brand">
+        <div><h1 id="console-heading">字母解环</h1><p>LETTER RING</p></div>
+        <canvas id="brand-mark" width="240" height="160" aria-hidden="true"></canvas>
+      </header>
+      <section class="level-summary" aria-label="关卡字槽">
+        <div class="level-tray"><div id="letter-progress" aria-label="字母进度"></div></div>
+        <div class="level-meta"><strong id="level-word">LEVEL 01</strong><span id="progress-count">0 / 3</span></div>
+        <p id="level-code">参考关卡</p>
+        <p id="level-name" class="sr-only">CAT</p>
+      </section>
+      <div class="bench-actions">
+        <div class="toolbar" role="group" aria-label="舞台工具栏">
+          <button id="auto" class="primary" data-tool="play">自动通关</button>
+          <button id="record" data-tool="circle">开始录制</button>
+          <button id="restart" data-tool="rotate-ccw">重新开始</button>
+          <button id="next" data-tool="shuffle">换一局</button>
+          <button id="build-level" class="accent" data-tool="layers">关卡搭建</button>
+          <button id="screenshot" data-tool="camera">截图</button>
+          <button id="settings-out" class="utility" data-tool="download">导出设置</button>
+          <button id="settings-in" class="utility" data-tool="upload">导入设置</button>
+          <button id="restore" class="utility" data-tool="settings-2">恢复默认</button>
+        </div>
+      </div>
+      <details class="assembly" open>
+        <summary><span class="group-icon" data-icon="wrench" aria-hidden="true"></span><span id="assembly-title">扣件装配</span><span class="group-count" id="joint-count"></span><span data-icon="chevron-down" aria-hidden="true"></span></summary>
+        <div id="joint-list"></div>
+      </details>
+      <div class="palette-pair">
+        <div id="palette-slot" class="palette" data-swatch="classic"><span data-icon="gamepad-2" aria-hidden="true"></span></div>
+        <div id="console-palette" class="palette" data-swatch="enamel"><span data-icon="palette" aria-hidden="true"></span></div>
+      </div>
+      <div class="atlas-entry">
+        <button id="open-atlas" aria-label="贴图工坊" aria-haspopup="dialog"><span data-icon="grid-3x3" aria-hidden="true"></span>贴图工坊<span id="atlas-indicator" hidden>已启用</span><span data-icon="chevron-right" aria-hidden="true"></span></button>
+      </div>
+      <div class="filters">
+        <label class="search"><span data-icon="search" aria-hidden="true"></span><input id="filter" type="search" placeholder="筛选参数" aria-label="筛选参数"></label>
+        <button id="open-groups" data-tool="chevrons-down" title="展开所有参数" aria-label="展开所有参数">展开</button>
+        <button id="close-groups" data-tool="chevrons-up" title="收起所有参数" aria-label="收起所有参数">收起</button>
+      </div>
+      <div id="panels" aria-label="参数面板"></div>
+      <p id="filter-empty" hidden>没有匹配的参数</p>
+    </aside>
+  </main>
+  <dialog id="builder" aria-labelledby="builder-title">
+    <form method="dialog" class="dialog-head">
+      <h2 id="builder-title"><span data-icon="layers" aria-hidden="true"></span>关卡搭建</h2>
+      <button data-tool="x" aria-label="关闭搭建器" title="关闭搭建器"></button>
+    </form>
+    <div class="builder-body">
+      <div class="builder-stage">
+        <div class="builder-caption"><span data-icon="scan-line" aria-hidden="true"></span><span id="draft-caption">当前关卡</span></div>
+        <canvas id="builder-preview" width="720" height="1600" aria-label="关卡 3D 预览"></canvas>
+      </div>
+      <form id="builder-form" novalidate>
+        <div class="draft-modes" role="group" aria-label="搭建模式">
+          <button type="button" id="draft-network-tab" aria-pressed="true">随机关卡</button>
+          <button type="button" id="draft-classic-tab" aria-pressed="false">经典 C 环</button>
+        </div>
+        <div class="draft-fields" id="draft-network">
+          <label class="field"><span>字母数量</span><input id="draft-count" type="number" min="2" max="8" step="1" value="6" inputmode="numeric" required></label>
+          <fieldset class="draft-patterns">
+            <legend>连接排布</legend>
+            <div id="draft-network-patterns"></div>
+          </fieldset>
+          <div class="commands draft-tools">
+            <button type="button" id="draft-load-network" data-tool="rotate-ccw">载入当前关</button>
+            <button type="button" id="draft-generate" data-tool="shuffle">随机生成</button>
+          </div>
+          <div id="draft-network-summary" aria-live="polite">
+            <strong id="draft-network-name"></strong><div id="draft-network-letters"></div>
+          </div>
+          <ol id="draft-network-links" aria-label="扣件归属"></ol>
+        </div>
+        <div class="draft-fields" id="draft-classic" hidden>
+          <label class="field"><span>目标单词</span><input id="draft-word" maxlength="6" spellcheck="false" autocapitalize="characters" autocomplete="off"></label>
+          <fieldset class="draft-patterns">
+            <legend>排布模板</legend>
+            <div id="draft-patterns"></div>
+          </fieldset>
+          <div class="commands draft-tools"><button type="button" id="draft-reset" data-tool="rotate-ccw">载入当前关</button><button type="button" id="draft-arrange" data-tool="shuffle">自动排布</button></div>
+          <label class="field"><span>滑扣字母</span><select id="draft-slide"></select></label>
+          <label class="field spread-field"><span>装配间距</span><input id="draft-spread" type="range" min="198" max="246" step="1" value="220"><output id="draft-distance" for="draft-spread">220</output></label>
+          <div id="draft-joints"></div>
+        </div>
+        <div class="builder-verdict" id="draft-verdict" role="status"></div>
+        <div class="commands builder-actions">
+          <button type="button" id="draft-export" data-tool="download">导出草稿</button>
+          <button type="submit" id="draft-play" class="primary" data-tool="play">应用并试玩</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="atlas-dialog" aria-labelledby="atlas-title">
+    <form method="dialog" class="dialog-head">
+      <h2 id="atlas-title"><span data-icon="grid-3x3" aria-hidden="true"></span>贴图工坊</h2>
+      <button data-tool="x" aria-label="关闭贴图工坊" title="关闭贴图工坊"></button>
+    </form>
+    <div class="atlas-preset">
+      <span><i aria-hidden="true"></i>内置玉石主题</span>
+      <button id="atlas-jade" data-tool="gem">应用青玉鎏金</button>
+    </div>
+    <div class="atlas-body">
+      <figure class="atlas-proof">
+        <canvas id="atlas-preview" width="768" height="768" aria-label="字母解环 12 格材质图集预览"></canvas>
+        <figcaption><b>材质图集</b><span>1024 × 1024 · 12 格</span></figcaption>
+      </figure>
+      <div class="atlas-tools">
+        <div class="commands">
+          <button id="atlas-guide" class="accent" data-tool="download">导出 UV 模板</button>
+          <button id="atlas-import" class="primary" data-tool="upload">导入贴图</button>
+          <button id="atlas-current" data-tool="download">导出当前贴图</button>
+          <button id="atlas-restore" data-tool="rotate-ccw">恢复内置材质</button>
+        </div>
+        <label class="field atlas-toggle"><span>启用材质贴图</span><input id="atlas-active" type="checkbox"></label>
+        <label class="field atlas-direction"><span>材质方向</span><select id="atlas-direction">
+          <option value="enamel">海盐搪瓷</option>
+          <option value="jade">青玉鎏金</option>
+          <option value="reference">按参考图</option>
+        </select></label>
+        <label class="atlas-prompt-label" for="atlas-prompt">贴图提示词</label>
+        <textarea id="atlas-prompt" rows="6" spellcheck="false"></textarea>
+        <button id="atlas-copy" data-tool="copy">复制提示词</button>
+        <p id="atlas-status" role="status">内置材质</p>
+        <input id="atlas-file" type="file" accept="image/png,image/webp,.png,.webp" hidden>
+      </div>
+    </div>
+  </dialog>
+  <input id="file-in" type="file" hidden>
+  <dialog id="restore-dialog">
+    <form method="dialog">
+      <h2>恢复默认设置？</h2>
+      <p>当前关卡、导入图片和工作台参数将重置。</p>
+      <div><button value="cancel" autofocus>取消</button><button class="primary" value="restore">恢复默认</button></div>
+    </form>
+  </dialog>
+  <script>/*__BUNDLE__*/</script>
+</body>
+</html>

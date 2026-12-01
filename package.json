@@ -1,0 +1,25 @@
+{
+  "name": "letter-ring-tool",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test:logic": "node --test test/logic.test.mjs",
+    "test": "node test/browser.mjs browser",
+    "test:ae": "node test/browser.mjs ae",
+    "test:3d": "node test/browser.mjs 3d",
+    "test:h5": "node test/browser.mjs h5",
+    "test:textures": "node test/browser.mjs textures",
+    "test:jade": "node test/browser.mjs jade",
+    "test:cursor": "node test/browser.mjs cursor",
+    "test:all": "npm run test:logic && node test/browser.mjs all"
+  },
+  "devDependencies": {
+    "@comfyorg/fbx-exporter-three": "^1.0.2",
+    "esbuild": "^0.25.0",
+    "lucide": "npm:lucide-static@^0.468.0",
+    "playwright-core": "^1.49.1",
+    "three": "^0.170.0"
+  }
+}
