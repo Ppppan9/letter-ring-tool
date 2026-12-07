@@ -4,6 +4,7 @@ import { GAP, LOCK_TWIST, NETWORK_FORMAT, add, sub, times, rotate, clamp, joints
 const ease = t => 1 - (1 - t) ** 3;
 const lerp = (a, b, t) => a + (b - a) * t;
 const bearing = (x, y, cx, cy) => degrees(Math.atan2(y - cy, x - cx));
+const REBOUND_MS = 180;
 export const slotStep = n => Math.min(90, Math.floor((W - 100) / n));
 export const slot = (i, n) => [W / 2 + (i - (n - 1) / 2) * slotStep(n), 253];
 
@@ -73,7 +74,7 @@ export class Game {
   displacement(i, t) {
     const g = this.drag ?? this.rebound;
     if (!g || g.i !== i) return [0, 0];
-    const f = g === this.drag ? 1 : Math.max(0, 1 - (t - g.end) / 180) ** 2;
+    const f = g === this.drag ? 1 : Math.max(0, 1 - (t - g.end) / REBOUND_MS) ** 2;
     return times([g.x - g.x0, g.y - g.y0], f);
   }
 
@@ -184,6 +185,11 @@ export class Game {
       this.wonAt = t;
       this.onEvent('win', t);
     }
+  }
+
+  isMoving(t) {
+    return !!(this.drag || (this.rebound && t < this.rebound.end + REBOUND_MS)) ||
+      this.pieces.some(p => p.phase === 'flying');
   }
 
   pose(p, t) {

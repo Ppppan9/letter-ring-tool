@@ -1,6 +1,7 @@
 import { Game } from './game.js';
 import { W, H, R, jet } from './levels.js';
-import { Renderer } from './scene.js';
+import { END_SETTLED_MS } from './finish.js';
+import { Renderer, RIPPLE_MS } from './scene.js';
 
 const until = (fn, active) => new Promise(resolve => {
   const tick = now => {
@@ -19,17 +20,23 @@ const rand = (a, b) => Math.min(a, b) + Math.random() * Math.abs(a - b);
 export function mountStage(canvas, S, level, callbacks = {}) {
   const painter = new Renderer(canvas);
   let game, frame, auto = false, turn = 0, manual = null, demo = null, down = null, hover = null, focus = 1;
-  let signature = '';
+  let signature = '', dirty = true, wasAnimated = false;
+  let lastPointer, lastBackground, lastHand, lastAtlas;
+  function invalidate() { dirty = true; }
+  painter.motion.addEventListener('change', invalidate);
+  painter.meshStage.canvas.addEventListener('webglcontextlost', invalidate);
+  painter.meshStage.canvas.addEventListener('webglcontextrestored', invalidate);
   const api = {
     canvas, painter,
     get game() { return game; },
     get frame() { return frame; },
     get auto() { return auto; },
-    settings(next) { S = next; game.settings = S; },
+    settings(next) { S = next; game.settings = S; invalidate(); },
     reset(next = game.level) {
       api.stop();
       manual = null; demo = null; down = null; focus = 1; signature = '';
       game = new Game(next, S, (name, t, options) => callbacks.event?.(name, t, options));
+      invalidate();
     },
     stop() {
       turn++;
@@ -38,6 +45,7 @@ export function mountStage(canvas, S, level, callbacks = {}) {
       game.automated = false;
       game.release(performance.now(), true);
       if (game.wonAt == null) demo = null;
+      invalidate();
       callbacks.auto?.(false);
     },
     async run() {
@@ -46,6 +54,7 @@ export function mountStage(canvas, S, level, callbacks = {}) {
       const active = () => token === turn;
       auto = true;
       game.automated = true;
+      invalidate();
       callbacks.auto?.(true);
       try {
         const rate = () => S.autoSpeed;
@@ -121,6 +130,7 @@ export function mountStage(canvas, S, level, callbacks = {}) {
     }
     down = null;
     manual = e.pointerType === 'mouse' && !cancel ? { x: xy[0], y: xy[1] } : null;
+    invalidate();
   };
   canvas.addEventListener('pointerup', e => release(e, false));
   canvas.addEventListener('pointercancel', e => release(e, true));
@@ -150,21 +160,36 @@ export function mountStage(canvas, S, level, callbacks = {}) {
       if (begin(...point(a), now)) game.move(...point(a + Math.sign(dir) * 18));
     } else if (begin(p.x, p.y, now)) game.move(p.x + delta[0], p.y + delta[1]);
     game.release(now);
+    invalidate();
     if (p.phase !== 'linked') focus = game.pieces.find(q => q.phase === 'linked')?.i ?? 0;
   });
   function render(t) {
     game.tick(t);
     const pointer = S.playable ? null : (auto || game.wonAt != null) && S.handShow && demo ? demo : S.manualHand ? manual : null;
-    frame = painter.compose(game, t, S, pointer);
-    painter.draw(frame);
+    const finishAt = S.endCard && game.wonAt != null ? game.wonAt + S.endDelay : Infinity;
+    const finishing = t >= finishAt && (!frame?.end || (!painter.motion.matches && t < finishAt + END_SETTLED_MS));
+    const rippling = S.tapRipple && game.pulse && t < game.pulse.t + RIPPLE_MS;
+    const animated = auto || game.isMoving(t) || finishing || !!rippling;
+    const { background, hand } = painter.images;
+    if (dirty || animated || wasAnimated || pointer !== lastPointer || background !== lastBackground ||
+      hand !== lastHand || painter.atlasRevision !== lastAtlas) {
+      dirty = false;
+      lastPointer = pointer; lastBackground = background; lastHand = hand; lastAtlas = painter.atlasRevision;
+      frame = painter.compose(game, t, S, pointer);
+      painter.draw(frame);
+      const status = `${game.level.id}:${game.pieces.map(p => p.phase[0]).join('')}:${game.wonAt}:${frame.end}:${frame.endReady}:${auto}:${S.theme}:${S.atlasActive}:${painter.atlasRevision}`;
+      if (signature !== status) {
+        signature = status;
+        callbacks.update?.(game, frame, auto);
+      }
+    } else if (callbacks.captureVideo?.()) {
+      // Canvas video capture needs fresh paints even during a still shot.
+      painter.draw(frame);
+    }
+    wasAnimated = animated;
     const hide = S.hideCursor && frame.handVisible;
     canvas.classList.toggle('hide-pointer', hide);
     canvas.classList.toggle('stage-action', !hide && !!(hover && painter.action(...hover, frame)));
-    const status = `${game.level.id}:${game.pieces.map(p => p.phase[0]).join('')}:${game.wonAt}:${frame.end}:${frame.endReady}:${auto}:${S.theme}:${S.atlasActive}:${painter.atlasRevision}`;
-    if (signature !== status) {
-      signature = status;
-      callbacks.update?.(game, frame, auto);
-    }
     callbacks.frame?.(t, frame);
     requestAnimationFrame(render);
   }

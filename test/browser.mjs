@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import { executeAE, compare } from './ae-mock.mjs';
 import { CHANNELS } from '../src/settings.js';
 import { CAMPAIGN, campaignLevel, checkLevel, jet } from '../src/levels.js';
+import { END_SETTLED_MS } from '../src/finish.js';
 import { constructLevel } from '../src/level-layout.js';
 import { NETWORK_FORMAT } from '../src/joints.js';
 import { NETWORK_RECIPES } from '../src/words.js';
@@ -1240,6 +1241,87 @@ async function jadeTheme() {
   } finally { await desktop.close(); await phone.close(); }
 }
 
+async function stagePerformance() {
+  const reportOnly = process.argv.includes('--report');
+  for (const [name, viewport, touch] of [
+    ['desktop', { width: 1440, height: 960 }, false],
+    ['mobile', { width: 390, height: 844 }, true],
+  ]) {
+    const context = await fresh(viewport, { hasTouch: touch, isMobile: touch });
+    try {
+      const { p, errors, consoleErrors, network } = await load(context);
+      if (touch) await set(p, 'theme', 'jade');
+      await set(p, 'level', 'route-15');
+      await set(p, 'autoSpeed', 6);
+      await set(p, 'endDelay', 700);
+      const start = await p.evaluate(() => {
+        const { stage } = __letterRing, g = stage.game;
+        const joint = g.joints.find(j => g.canPull(j)), { x, y } = g.pieces[joint.target];
+        return { x, y, pull: joint.pull, exit: joint.exit, target: joint.target };
+      });
+      await state(p, () => __letterRing.stage.frame.items.filter(it => it.id.startsWith('letter_')).length === 8);
+      assert((await viewportOK(p)).nonblank);
+      await p.evaluate(() => {
+        const { painter } = __letterRing.stage;
+        const stats = window.stagePerformance = { compose: 0, draw: 0, cost: 0 };
+        for (const name of ['compose', 'draw']) {
+          const original = painter[name];
+          painter[name] = function (...args) {
+            const before = performance.now();
+            const result = original.apply(this, args);
+            stats[name]++;
+            stats.cost += performance.now() - before;
+            return result;
+          };
+        }
+      });
+      const idle = () => p.evaluate(async () => {
+        const stats = window.stagePerformance;
+        const samples = [];
+        for (let i = 0; i < 3; i++) {
+          const before = { ...stats }, start = performance.now();
+          await new Promise(resolve => setTimeout(resolve, 650));
+          samples.push({
+            ms: Math.round(performance.now() - start),
+            compose: stats.compose - before.compose, draw: stats.draw - before.draw,
+            renderMs: Math.round((stats.cost - before.cost) * 10) / 10,
+          });
+        }
+        return samples;
+      });
+      const opening = await idle();
+      const [dx, dy] = jet(start.pull, start.exit + 25);
+      await drag(p, [[start.x, start.y], [start.x + dx * .28, start.y + dy * .28],
+        [start.x + dx, start.y + dy]], touch, async () => {
+        await state(p, () => !!__letterRing.stage.game.drag);
+        assert.equal(await p.evaluate(() => __letterRing.stage.game.drag.i), start.target);
+        await p.waitForFunction(({ x, y, target }) => {
+          const item = __letterRing.stage.frame.items.find(it => it.id.startsWith(`letter_${target}_`));
+          return Math.hypot(item.x - x, item.y - y) > 15;
+        }, start);
+      });
+      await p.waitForFunction(i => __letterRing.stage.game.pieces[i].phase === 'slotted', start.target);
+      await btn(p, '自动通关').click();
+      await settled(p);
+      await p.waitForFunction(ms => {
+        const { stage, settings } = __letterRing;
+        return performance.now() >= stage.game.wonAt + settings.endDelay + ms;
+      }, END_SETTLED_MS + 50);
+      assert.equal(await p.locator('#letter-progress').textContent(), 'FRIENDLY');
+      await board(p, `performance-${name}-win.png`);
+      const finish = await idle();
+      log(`performance-${name}`, { opening, finish });
+      if (!reportOnly) for (const window of [...opening, ...finish]) {
+        assert(window.compose <= 1 && window.draw <= 1, `idle stage repainted: ${JSON.stringify(window)}`);
+      }
+      await btn(p, '重新开始').click();
+      await state(p, () => !__letterRing.stage.frame.end && __letterRing.stage.game.pieces.every(piece => piece.phase === 'linked'));
+      await board(p, `performance-${name}-restart.png`);
+      assert.deepEqual([...errors, ...consoleErrors, ...network], []);
+    } finally { await context.close(); }
+  }
+}
+
 console.log(`Evidence: ${out}`);
 try {
   if (on('browser')) await gameplay();
@@ -1250,4 +1332,5 @@ try {
   if (on('h5')) await h5();
   if (on('textures')) await textures();
   if (on('jade')) await jadeTheme();
+  if (on('performance')) await stagePerformance();
 } finally { await browser.close(); }

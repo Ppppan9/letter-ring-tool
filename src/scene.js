@@ -11,6 +11,7 @@ import { JADE_GOLD, jadeSeal, loadJade, stoneFace } from './jade.js';
 import medallionUrl from './assets/enamel-medallion.png';
 import fontUrl from './assets/fredoka-latin.woff2';
 
+export const RIPPLE_MS = 350;
 const MOON = [524, 81, 80, 80], GEAR = [610, 81, 80, 80];
 const tone = { A: 1, E: 3, K: 2, T: 2 };
 const colorIndex = (p, level) => p.i ? (level.id === 'cat' || level.id === 'cake' ? tone[p.letter] : p.i) : 0;
@@ -293,11 +294,11 @@ export class Renderer {
         hand.x, hand.y, S.handFlip ? -s : s, s, S.handRotation, 500);
     }
     const pulse = game.pulse;
-    if (S.tapRipple && pulse && t - pulse.t < 350) {
+    if (S.tapRipple && pulse && t - pulse.t < RIPPLE_MS) {
       const a = this.sprite('fx_ripple', 150, 150, c => {
         c.beginPath(); c.arc(75, 75, 57, 0, Math.PI * 2); c.lineWidth = 6; c.strokeStyle = '#fff'; c.stroke();
       });
-      const u = (t - pulse.t) / 350;
+      const u = (t - pulse.t) / RIPPLE_MS;
       put('fx_ripple', 'fx_ripple', a, pulse.x, pulse.y, .25 + u, .25 + u, 0, 32, 1 - u);
     }
     items.sort((a, b) => a.z - b.z);

@@ -84,6 +84,7 @@ const stage = mountStage($('stage'), S, resolvedLevel(S), {
     }));
     if (game.wonAt != null) status(`通关 · ${game.level.word}`);
   },
+  captureVideo: () => exporter?.recording,
   frame: (t, frame) => exporter?.frame(t, frame),
 });
 stage.painter.paintMark($('brand-mark'));

@@ -63,6 +63,8 @@ npm run test:all
 
 `npm test` 同时覆盖控制台筛选和全展开 / 收起、舞台放大、恢复默认的取消与确认、独立换肤及设置导入导出，并检查桌面和手机宽度下无页面异常或控制台错误。
 
+`npm run test:performance` 用离线 Chrome 检查桌面和手机尺寸下的实际拖动、结算与重开，并报告开局和结算静止时的舞台合成与重绘次数。也可用 `npm run test:performance -- --report` 只报告计数、不执行重绘门槛。
+
 单查新关和搭建器可运行 `node test/browser.mjs network`，其中青玉第 13 关用鼠标检查斜拉脱扣、短拉回弹和空扣归属。单查字形可运行 `node test/browser.mjs glyphs`，它会在 3D 和禁用 WebGL 2 的环境用鼠标通关同一套带 S 的装配。
 
 参考拆解和实际验收范围见 [ANALYSIS](ref/ANALYSIS.md) 与 [PROGRESS](ref/PROGRESS.md)。仓库供内部使用；公开发布或对外分发前须确认共享手图和适配代码的授权，见 [素材与许可](THIRD_PARTY_LICENSES.txt)。

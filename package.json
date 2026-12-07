@@ -13,6 +13,7 @@
     "test:textures": "node test/browser.mjs textures",
     "test:jade": "node test/browser.mjs jade",
     "test:cursor": "node test/browser.mjs cursor",
+    "test:performance": "node test/browser.mjs performance",
     "test:all": "npm run test:logic && node test/browser.mjs all"
   },
   "devDependencies": {

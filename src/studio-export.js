@@ -82,6 +82,7 @@ export function mountExport({ stage, sfx, getSettings, download, status, recBtn,
   }
   sync();
   return {
+    get recording() { return !!video; },
     snapshots: () => exportLast()?.snaps ?? [],
     frame(t, next) { frame = next; recorder.sample(t); },
     win() {
